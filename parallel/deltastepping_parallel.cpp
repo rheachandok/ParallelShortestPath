@@ -9,8 +9,9 @@
 
 using namespace std;
 
-vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>> &graph, int source, int delta, int numThreads) {
+vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>> &graph, int source, int delta, int numThreads, vector<int> &pred) {
     vector<int> dist(nodes, numeric_limits<int>::max());
+    pred.assign(nodes, -1);
     dist[source] = 0;
 
     unordered_map<int, set<int>> buckets;
@@ -33,11 +34,15 @@ vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>
 
             vector<set<int>> local_buckets(numThreads);
 
-            // Relax light edges in parallel
+            // Relax light edges in parallel.
             #pragma omp parallel
             {
                 int tid = omp_get_thread_num();
-                for (int u : req) {
+                #pragma omp for
+                for (int idx = 0; idx < (int)req.size(); ++idx) {
+                    auto it = req.begin();
+                    advance(it, idx);
+                    int u = *it;
                     for (auto &[v, w] : graph[u]) {
                         if (w <= delta) {
                             int alt = dist[u] + w;
@@ -46,7 +51,7 @@ vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>
                                 {
                                     if (alt < dist[v]) {
                                         dist[v] = alt;
-                                        int b = alt / delta;
+                                        pred[v] = u;
                                         local_buckets[tid].insert(v);
                                     }
                                 }
@@ -69,6 +74,7 @@ vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>
                 for (auto &[v, w] : graph[u]) {
                     if (w > delta && dist[u] + w < dist[v]) {
                         dist[v] = dist[u] + w;
+                        pred[v] = u;
                         int b = dist[v] / delta;
                         buckets[b].insert(v);
                     }
@@ -78,16 +84,6 @@ vector<int> deltaSteppingParallel(int nodes, const vector<vector<pair<int, int>>
 
         ++i;
         while (!buckets.count(i) && i < nodes * 2) ++i;
-    }
-
-
-    // Print final distances
-    cout << "Shortest distances from source node " << source << ":\n";
-    for (int i = 0; i < nodes; ++i) {
-        if (dist[i] == numeric_limits<int>::max())
-            cout << "Node " << i << ": INF\n";
-        else
-            cout << "Node " << i << ": " << dist[i] << "\n";
     }
 
     return dist;

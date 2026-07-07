@@ -10,10 +10,15 @@ using namespace std;
 
 #define INF numeric_limits<int>::max()
 
-int parallelBidirectionalDijkstra(int nodes, vector<vector<pair<int, int>>> &graph,
-                                  int source, int target, int num_threads) {
+// Parallel forward/backward Dijkstra. The forward sweep is run to completion so
+// the returned distance vector is the full single-source result from `source`,
+// matching the sequential reference. Each forward expansion relaxes the popped
+// node's out-edges in parallel.
+vector<int> parallelBidirectionalDijkstra(int nodes, vector<vector<pair<int, int>>> &graph,
+                                          int source, int target, int num_threads, vector<int> &pred) {
     vector<int> distF(nodes, INF), distB(nodes, INF);
     vector<bool> visitedF(nodes, false), visitedB(nodes, false);
+    pred.assign(nodes, -1);
 
     distF[source] = 0;
     distB[target] = 0;
@@ -21,8 +26,6 @@ int parallelBidirectionalDijkstra(int nodes, vector<vector<pair<int, int>>> &gra
     priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> pqF, pqB;
     pqF.push({0, source});
     pqB.push({0, target});
-
-    int best = INF;
 
     // Reverse graph for backward search
     vector<vector<pair<int, int>>> reverseGraph(nodes);
@@ -34,56 +37,49 @@ int parallelBidirectionalDijkstra(int nodes, vector<vector<pair<int, int>>> &gra
 
     omp_set_num_threads(num_threads);
 
-    while (!pqF.empty() && !pqB.empty()) {
-        // Early termination condition
-        if (best <= pqF.top().first + pqB.top().first) break;
+    while (!pqF.empty() || !pqB.empty()) {
+        // Forward expansion
+        if (!pqF.empty()) {
+            auto [d, u] = pqF.top(); pqF.pop();
+            if (!visitedF[u] && d <= distF[u]) {
+                visitedF[u] = true;
 
-        #pragma omp parallel sections
-        {
-            #pragma omp section
-            {
-                if (!pqF.empty()) {
-                    auto [d, u] = pqF.top(); pqF.pop();
-
-                    if (!visitedF[u]) {
-                        visitedF[u] = true;
-                        if (visitedB[u]) {
-                            #pragma omp critical
-                            best = min(best, distF[u] + distB[u]);
-                        }
-
-                        for (auto &[v, w] : graph[u]) {
-                            if (!visitedF[v] && distF[u] + w < distF[v]) {
-                                #pragma omp critical
-                                {
-                                    distF[v] = distF[u] + w;
-                                    pqF.push({distF[v], v});
-                                }
+                int deg = (int)graph[u].size();
+                #pragma omp parallel for
+                for (int idx = 0; idx < deg; ++idx) {
+                    int v = graph[u][idx].first;
+                    int w = graph[u][idx].second;
+                    if (distF[u] + w < distF[v]) {
+                        #pragma omp critical
+                        {
+                            if (distF[u] + w < distF[v]) {
+                                distF[v] = distF[u] + w;
+                                pred[v] = u;
+                                pqF.push({distF[v], v});
                             }
                         }
                     }
                 }
             }
+        }
 
-            #pragma omp section
-            {
-                if (!pqB.empty()) {
-                    auto [d, u] = pqB.top(); pqB.pop();
+        // Backward expansion
+        if (!pqB.empty()) {
+            auto [d, u] = pqB.top(); pqB.pop();
+            if (!visitedB[u] && d <= distB[u]) {
+                visitedB[u] = true;
 
-                    if (!visitedB[u]) {
-                        visitedB[u] = true;
-                        if (visitedF[u]) {
-                            #pragma omp critical
-                            best = min(best, distF[u] + distB[u]);
-                        }
-
-                        for (auto &[v, w] : reverseGraph[u]) {
-                            if (!visitedB[v] && distB[u] + w < distB[v]) {
-                                #pragma omp critical
-                                {
-                                    distB[v] = distB[u] + w;
-                                    pqB.push({distB[v], v});
-                                }
+                int deg = (int)reverseGraph[u].size();
+                #pragma omp parallel for
+                for (int idx = 0; idx < deg; ++idx) {
+                    int v = reverseGraph[u][idx].first;
+                    int w = reverseGraph[u][idx].second;
+                    if (distB[u] + w < distB[v]) {
+                        #pragma omp critical
+                        {
+                            if (distB[u] + w < distB[v]) {
+                                distB[v] = distB[u] + w;
+                                pqB.push({distB[v], v});
                             }
                         }
                     }
@@ -92,11 +88,5 @@ int parallelBidirectionalDijkstra(int nodes, vector<vector<pair<int, int>>> &gra
         }
     }
 
-    if (best == INF) {
-        cout << "No path found between " << source << " and " << target << endl;
-        return best;
-    } else {
-        cout << "Shortest path between " << source << " and " << target << ": " << best << endl;
-        return best;
-    }
+    return distF;
 }

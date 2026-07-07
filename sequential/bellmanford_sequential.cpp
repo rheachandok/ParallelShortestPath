@@ -7,8 +7,9 @@
 using namespace std;
 
 // Bellman-Ford function
-vector<int> bellmanFord(int nodes, vector<vector<pair<int, int>>> &graph, int source) {
+vector<int> bellmanFord(int nodes, vector<vector<pair<int, int>>> &graph, int source, vector<int> &pred) {
     vector<int> dist(nodes, numeric_limits<int>::max()); // Distance array, initialized to INF
+    pred.assign(nodes, -1);
     dist[source] = 0; // Distance to source is 0
 
     // Relax all edges |V|-1 times
@@ -19,6 +20,7 @@ vector<int> bellmanFord(int nodes, vector<vector<pair<int, int>>> &graph, int so
                 int weight = edge.second;
                 if (dist[u] != numeric_limits<int>::max() && dist[u] + weight < dist[v]) {
                     dist[v] = dist[u] + weight;
+                    pred[v] = u;
                 }
             }
         }
@@ -30,22 +32,11 @@ vector<int> bellmanFord(int nodes, vector<vector<pair<int, int>>> &graph, int so
             int v = edge.first;
             int weight = edge.second;
             if (dist[u] != numeric_limits<int>::max() && dist[u] + weight < dist[v]) {
-                cout << "Graph contains a negative weight cycle!\n";
+                cerr << "Graph contains a negative weight cycle!\n";
                 return dist;
             }
         }
     }
-
-    // Print shortest distances
-    
-    cout << "Shortest distances from source node " << source << ":\n";
-    for (int i = 0; i < nodes; i++) {
-        if (dist[i] == numeric_limits<int>::max())
-            cout << "Node " << i << " -> INF\n";
-        else
-            cout << "Node " << i << " -> " << dist[i] << "\n";
-    }
-    
 
     return dist;
 }

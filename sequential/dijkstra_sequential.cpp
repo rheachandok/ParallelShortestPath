@@ -6,8 +6,9 @@
 
 using namespace std;
 
-vector<int> dijkstra(int nodes, vector<vector<pair<int, int>>> &graph, int source) {
+vector<int> dijkstra(int nodes, vector<vector<pair<int, int>>> &graph, int source, vector<int> &pred) {
     vector<int> dist(nodes, numeric_limits<int>::max());
+    pred.assign(nodes, -1);
     dist[source] = 0;
 
     priority_queue<pair<int, int>, vector<pair<int, int>>, greater<>> pq;
@@ -26,21 +27,11 @@ vector<int> dijkstra(int nodes, vector<vector<pair<int, int>>> &graph, int sourc
             int weight = edge.second;
             if (dist[u] + weight < dist[v]) {
                 dist[v] = dist[u] + weight;
+                pred[v] = u;
                 pq.push({dist[v], v});
             }
         }
     }
 
-    
-    cout << "Sequential Dijkstra shortest distances from node " << source << ":\n";
-    for (int i = 0; i < nodes; i++) {
-        if (dist[i] == numeric_limits<int>::max())
-            cout << "Node " << i << " -> INF\n";
-        else
-            cout << "Node " << i << " -> " << dist[i] << "\n";
-    }
-            
-
     return dist;
 }
-

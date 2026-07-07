@@ -9,7 +9,7 @@ using namespace std;
 
 #define INF numeric_limits<int>::max()
 
-vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int>> &edges, int num_threads) {
+vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int>> &edges, int num_threads, vector<vector<int>> &pred) {
     omp_set_num_threads(num_threads);
 
     // Step 1: Bellman-Ford with virtual node
@@ -41,7 +41,7 @@ vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int
                 }
             }
         }
-        
+
         if(!changed) break;
         h_old = h_new;
     }
@@ -59,6 +59,7 @@ vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int
 
     if(hasNegativeCycle) {
         cerr << "Graph contains negative weight cycle!" << endl;
+        pred.assign(nodes, vector<int>(nodes, -1));
         return {};
     }
 
@@ -66,7 +67,7 @@ vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int
     h_old.pop_back();
     h = h_old;
 
-    // Step 2: Reweight edges
+    // Step 2: Reweight edges.
     vector<vector<pair<int, int>>> adj(nodes);
     #pragma omp parallel for
     for(size_t j = 0; j < edges.size(); j++) {
@@ -80,6 +81,7 @@ vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int
 
     // Step 3: Parallel Dijkstra
     vector<vector<int>> dist(nodes, vector<int>(nodes, INF));
+    pred.assign(nodes, vector<int>(nodes, -1));
 
     #pragma omp parallel for
     for(int src = 0; src < nodes; src++) {
@@ -105,26 +107,17 @@ vector<vector<int>> johnsonsParallel(int nodes, const vector<tuple<int, int, int
             for(const auto& [v, weight] : adj[u]) {
                 if(minDist[u] + weight < minDist[v]) {
                     minDist[v] = minDist[u] + weight;
+                    pred[src][v] = u;
                 }
             }
         }
 
         // Adjust distances with potentials
         for(int i = 0; i < nodes; i++) {
-            dist[src][i] = (minDist[i] == INF) 
-                ? INF 
+            dist[src][i] = (minDist[i] == INF)
+                ? INF
                 : minDist[i] - h[src] + h[i];
         }
-    }
-
-    // Output results
-    cout << "Johnson’s Algorithm (Parallel) - Shortest Distances:\n";
-    for(int i = 0; i < nodes; i++) {
-        for(int j = 0; j < nodes; j++) {
-            if(dist[i][j] == INF) cout << "INF ";
-            else cout << dist[i][j] << " ";
-        }
-        cout << endl;
     }
 
     return dist;

@@ -6,9 +6,10 @@
 
 using namespace std;
 
-vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, int source, int num_threads) {
+vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, int source, int num_threads, vector<int> &pred) {
     vector<int> dist(nodes, numeric_limits<int>::max());
     vector<bool> visited(nodes, false);
+    pred.assign(nodes, -1);
     dist[source] = 0;
 
     omp_set_num_threads(num_threads);
@@ -17,7 +18,7 @@ vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, i
         int u = -1;
         int minDist = numeric_limits<int>::max();
 
-        // Step 1: Parallel reduction to find node with the minimum dist
+        // Step 1: Parallel reduction to find node with the minimum dist.
         #pragma omp parallel
         {
             int local_u = -1;
@@ -31,7 +32,6 @@ vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, i
                 }
             }
 
-            // Use critical to safely compare and update u and minDist
             #pragma omp critical
             {
                 if (local_minDist < minDist) {
@@ -44,9 +44,9 @@ vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, i
         if (u == -1) break;
         visited[u] = true;
 
-        // Step 2: Parallel relaxation of neighbors
+        // Step 2: Parallel relaxation of neighbors.
         #pragma omp parallel for
-        for (int j = 0; j < graph[u].size(); j++) {
+        for (int j = 0; j < (int)graph[u].size(); j++) {
             int v = graph[u][j].first;
             int weight = graph[u][j].second;
             int potentialDist = dist[u] + weight;
@@ -55,6 +55,7 @@ vector<int> parallelDijkstra(int nodes, vector<vector<pair<int, int>>> &graph, i
             {
                 if (!visited[v] && potentialDist < dist[v]) {
                     dist[v] = potentialDist;
+                    pred[v] = u;
                 }
             }
         }

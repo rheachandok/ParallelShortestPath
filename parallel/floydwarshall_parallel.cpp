@@ -9,9 +9,19 @@ using namespace std;
 #define INF numeric_limits<int>::max()
 
 // Parallel Floyd-Warshall function
-vector<vector<int>> parallelFloydWarshall(vector<vector<int>>& dist, int num_threads) {
+vector<vector<int>> parallelFloydWarshall(vector<vector<int>>& dist, int num_threads, vector<vector<int>> &pred) {
     const int V = static_cast<int>(dist.size());
     omp_set_num_threads(num_threads);
+
+    pred.assign(V, vector<int>(V, -1));
+    #pragma omp parallel for schedule(static)
+    for (int i = 0; i < V; i++) {
+        for (int j = 0; j < V; j++) {
+            if (i != j && dist[i][j] != INF) {
+                pred[i][j] = i;
+            }
+        }
+    }
 
     for (int k = 0; k < V; ++k) {
         #pragma omp parallel for schedule(static)
@@ -24,20 +34,10 @@ vector<vector<int>> parallelFloydWarshall(vector<vector<int>>& dist, int num_thr
                 int alt = dik + dist[k][j];
                 if (alt < dist[i][j]) {
                     dist[i][j] = alt;
+                    pred[i][j] = pred[k][j];
                 }
             }
         }
-    }
-
-    cout << "Shortest distances between every pair of vertices:\n";
-    for (int i = 0; i < V; i++) {
-        for (int j = 0; j < V; j++) {
-            if (dist[i][j] == INF)
-                cout << "INF\t";
-            else
-                cout << dist[i][j] << "\t";
-        }
-        cout << endl;
     }
 
     return dist;

@@ -8,7 +8,7 @@ using namespace std;
 
 #define INF numeric_limits<int>::max()
 
-vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edges) {
+vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edges, vector<vector<int>> &pred) {
     // Add virtual node and initialize Bellman-Ford
     int bellmanNodes = nodes + 1;
     vector<int> h(bellmanNodes, INF);
@@ -32,6 +32,7 @@ vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edge
     for (const auto &[u, v, weight] : bellmanEdges) {
         if (h[u] != INF && h[u] + weight < h[v]) {
             cerr << "Graph contains negative weight cycle!" << endl;
+            pred.assign(nodes, vector<int>(nodes, -1));
             return {};
         }
     }
@@ -39,13 +40,16 @@ vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edge
     // Remove virtual node's potential
     h.pop_back();
 
-    // Reweight edges
-    vector<vector<int>> dist(nodes, vector<int>(nodes, INF));
-    for (int i = 0; i < nodes; i++) dist[i][i] = 0;
-
+    // Build reweighted adjacency list.
+    vector<vector<pair<int, int>>> adj(nodes);
     for (const auto &[u, v, weight] : edges) {
-        dist[u][v] = weight + h[u] - h[v];
+        if (h[u] != INF && h[v] != INF) {
+            adj[u].emplace_back(v, weight + h[u] - h[v]);
+        }
     }
+
+    vector<vector<int>> dist(nodes, vector<int>(nodes, INF));
+    pred.assign(nodes, vector<int>(nodes, -1));
 
     // Run Dijkstra for each node
     for (int src = 0; src < nodes; src++) {
@@ -61,12 +65,13 @@ vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edge
                 }
             }
 
-            if (minDist[u] == INF) break;
+            if (u == -1 || minDist[u] == INF) break;
             visited[u] = true;
 
-            for (int v = 0; v < nodes; v++) {
-                if (dist[u][v] != INF && minDist[u] + dist[u][v] < minDist[v]) {
-                    minDist[v] = minDist[u] + dist[u][v];
+            for (const auto &[v, w] : adj[u]) {
+                if (minDist[u] + w < minDist[v]) {
+                    minDist[v] = minDist[u] + w;
+                    pred[src][v] = u;
                 }
             }
         }
@@ -75,19 +80,6 @@ vector<vector<int>> johnsons(int nodes, const vector<tuple<int, int, int>> &edge
             dist[src][i] = (minDist[i] == INF) ? INF : minDist[i] - h[src] + h[i];
         }
     }
-
-    cout << "Johnson’s Algorithm (Sequential) - Shortest Distances:\n";
-    for (int i = 0; i < nodes; i++) {
-        for (int j = 0; j < nodes; j++) {
-            if (dist[i][j] == INF)
-                cout << "INF ";
-            else
-                cout << dist[i][j] << " ";
-        }
-        cout << endl;
-    }
-    
-        
 
     return dist;
 }
